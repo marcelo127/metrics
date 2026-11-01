@@ -103,7 +103,7 @@ Summary worksheet in Excel</pre>
         <tr><td>Beam Modulation (BM)</td><td><code>1 − BA / union aperture area</code>; compares the average opening with its combined footprint.</td><td>Dimensionless</td></tr>
         <tr><td>Mean Field Area (MFA)</td><td>MU-weighted mean segment area. It is calculated the same way as BA in this implementation, so both columns have the same value.</td><td>mm²</td></tr>
         <tr><td>Mean Asymmetry Distance (MAD)</td><td>MU-weighted average distance of open leaf-pair centres from the central beam axis.</td><td>mm</td></tr>
-        <tr><td>Modulation Complexity Score (MCS)</td><td>MU-weighted combination of aperture-area and leaf-sequence variability.</td><td>Dimensionless</td></tr>
+        <tr><td>Modulation Complexity Score (MCS)</td><td>Sum across adjacent control-point intervals of mean endpoint AAV times mean endpoint LSV times the interval's share of total MU. AAV is control-point aperture area divided by union aperture area; LSV is the product of left- and right-bank leaf-sequence variability within each control point.</td><td>Dimensionless</td></tr>
         <tr><td>Edge Metric M</td><td>MU-weighted exposed aperture edge relative to aperture area, using configurable end and side weights.</td><td>1/mm*</td></tr>
         <tr><td>Edge Penalty P</td><td>Edge Metric M multiplied by the configurable scaling factor <code>C</code>.</td><td>1/mm*</td></tr>
         <tr><td>Union of Aperture Area (UAA)</td><td>Area formed by the largest observed opening of every leaf pair over the whole beam.</td><td>mm²</td></tr>

@@ -206,8 +206,33 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
             mad_den += mu_per_cp[i]
         MAD = mad_num / mad_den if mad_den > 0 else np.nan
 
-        # AAV, LSV, MCS (Eq. 4, 5, 6) computed per pair of successive control points
-        AAV_list, LSVL_list, LSVR_list = [], [], []
+        # VMAT MCS: calculate AAV and LSV at each control point, then combine
+        # the means for each adjacent-CP interval using that interval's MU share.
+        AAV_cp = np.zeros(n_cp)
+        LSV_cp = np.zeros(n_cp)
+        for cp_index, (left, right) in enumerate(mlc_positions):
+            gap = np.clip(right - left, 0, None)
+            AAV_cp[cp_index] = (
+                np.sum(gap * leaf_widths) / union_area if union_area > 0 else 0.0
+            )
+
+            def lsv_bank_at_cp(positions):
+                position_range = np.max(positions) - np.min(positions)
+                if n_leaves <= 1 or position_range <= 0:
+                    return 1.0
+                adjacent_variation = np.sum(np.abs(np.diff(positions)))
+                return np.clip(
+                    1.0 - adjacent_variation / ((n_leaves - 1) * position_range),
+                    0.0,
+                    1.0,
+                )
+
+            LSV_cp[cp_index] = (
+                lsv_bank_at_cp(left) * lsv_bank_at_cp(right)
+            )
+
+        interval_AAV = (AAV_cp[:-1] + AAV_cp[1:]) / 2.0
+        interval_LSV = (LSV_cp[:-1] + LSV_cp[1:]) / 2.0
         edge_metric_num = 0.0
         alpo_num = 0.0
         leaf_motion_num = 0.0
@@ -244,22 +269,6 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
                 dynamic_changes.append(np.mean(np.abs(gap_j - gap_i)) / reference_opening)
             else:
                 dynamic_changes.append(0.0)
-            max_gap = max(gap_i.max(), gap_j.max())
-            if max_gap <= 0:
-                AAV_list.append(0.0); LSVL_list.append(0.0); LSVR_list.append(0.0)
-                continue
-
-            AAV_list.append((gap_i.sum() + gap_j.sum()) / (2.0 * max_gap * n_leaves))
-
-            def lsv_bank(pos_i, pos_j):
-                N = n_leaves
-                den = (N - 1) * max_gap
-                num = den - np.sum(np.abs(pos_i - pos_j))
-                return num / den if den > 0 else 0.0
-
-            LSVL_list.append(lsv_bank(left_i, left_j))
-            LSVR_list.append(lsv_bank(right_i, right_j))
-
             # Edge metric, M = sum(W_i * (C1*x_i + C2*y_i) / A_i).
             # Segment geometry is the mean of its two control-point apertures.
             x_i, y_i = aperture_edge_lengths(gap_i)
@@ -276,13 +285,17 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
                 beam_irregularity_num += mu_per_cp[i] * segment_irregularity
 
             # Average Leaf Pair Opening (ALPO): MU-weighted mean gap across open leaf pairs
-            if open_leaves.sum() > 0:
-                alpo_seg = np.mean(gap_i[open_leaves])
+            open_leaves_i = gap_i > 0
+            if open_leaves_i.sum() > 0:
+                alpo_seg = np.mean(gap_i[open_leaves_i])
                 alpo_num += mu_per_cp[i] * alpo_seg
 
-        AAV_arr = np.array(AAV_list)
-        LSV_avg = (np.array(LSVL_list) + np.array(LSVR_list)) / 2.0
-        MCS = np.sum(AAV_arr * LSV_avg * mu_per_cp) / mu_total
+        AAV_arr = interval_AAV
+        LSV_avg = interval_LSV
+        MCS = (
+            np.sum(AAV_arr * LSV_avg * mu_per_cp) / mu_total
+            if mu_total > 0 else np.nan
+        )
 
         # Aperture Dynamic Entropy: normalized entropy of five equal-width
         # bins of normalized aperture changes, combined with MU-weighted change.
