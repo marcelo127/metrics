@@ -31,6 +31,8 @@ The edge metric follows the supplied formula:
 
 `Ai` is aperture area in mm^2, `xi` is exposed leaf-end length in mm, `yi` is exposed leaf-side length in mm, and `Wi` is the MU-delivered segment weight. `C1`, `C2`, and `C` are configurable in the Streamlit sidebar and default to 1.0. The exported `M` and `P` values have units of 1/mm when the constants are dimensionless.
 
+The Streamlit sidebar also exposes `C_MLC` (default 5 mm), the opening threshold used by the Cross-Axis Score (CAS). The workbook includes CLS and CAS, plus MLC leaf velocity (MLCvelo) as an MU-weighted mean absolute speed in mm/min. MLCvelo estimates each interval's duration from its MU and the starting control point's dose rate; it is blank when usable dose-rate data is unavailable.
+
 Output units
 
 - MU: monitor units

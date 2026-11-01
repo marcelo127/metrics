@@ -16,6 +16,10 @@ edge_c1 = st.sidebar.number_input("C1: leaf-end weight", value=1.0, step=0.1)
 edge_c2 = st.sidebar.number_input("C2: leaf-side weight", value=1.0, step=0.1)
 edge_scaling = st.sidebar.number_input("C: penalty scaling factor", value=1.0, step=0.1)
 st.sidebar.caption("M = sum(Wi * (C1*xi + C2*yi) / Ai); P = C * M. Lengths are in mm and area is in mm^2.")
+c_mlc = st.sidebar.number_input(
+    "C_MLC: cross-axis opening threshold (mm)", min_value=0.0,
+    value=5.0, step=0.5,
+)
 
 uploaded = st.file_uploader("Upload RT Plan DICOM files", accept_multiple_files=True, type=["dcm"])
 
@@ -35,6 +39,7 @@ if uploaded:
                 edge_c1=edge_c1,
                 edge_c2=edge_c2,
                 edge_scaling=edge_scaling,
+                c_mlc=c_mlc,
             )
             if not df.empty:
                 dfs.append(df)

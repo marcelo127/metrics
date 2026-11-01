@@ -104,6 +104,9 @@ Summary worksheet in Excel</pre>
         <tr><td>Mean Field Area (MFA)</td><td>MU-weighted mean segment area. It is calculated the same way as BA in this implementation, so both columns have the same value.</td><td>mm²</td></tr>
         <tr><td>Mean Asymmetry Distance (MAD)</td><td>MU-weighted average distance of open leaf-pair centres from the central beam axis.</td><td>mm</td></tr>
         <tr><td>Modulation Complexity Score (MCS)</td><td>Sum across adjacent control-point intervals of mean endpoint AAV times mean endpoint LSV times the interval's share of total MU. AAV is control-point aperture area divided by union aperture area; LSV is the product of left- and right-bank leaf-sequence variability within each control point.</td><td>Dimensionless</td></tr>
+        <tr><td>Closed Leaf Score (CLS)</td><td>MU-weighted fraction of all leaf pairs with positive openings at each interval's starting control point, following the supplied equation. The equation counts open leaves despite the metric name.</td><td>Dimensionless</td></tr>
+        <tr><td>Cross-Axis Score (CAS)</td><td>MU-weighted fraction of open leaf pairs whose opening is greater than configurable <code>C_MLC</code> (default 5 mm); the used threshold appears in the spreadsheet column heading.</td><td>Dimensionless</td></tr>
+        <tr><td>MLC Leaf Velocity (MLCvelo)</td><td>MU-weighted mean absolute leaf speed across intervals. Interval time is estimated as interval MU divided by the starting control point's dose rate.</td><td>mm/min</td></tr>
         <tr><td>Edge Metric M</td><td>MU-weighted exposed aperture edge relative to aperture area, using configurable end and side weights.</td><td>1/mm*</td></tr>
         <tr><td>Edge Penalty P</td><td>Edge Metric M multiplied by the configurable scaling factor <code>C</code>.</td><td>1/mm*</td></tr>
         <tr><td>Union of Aperture Area (UAA)</td><td>Area formed by the largest observed opening of every leaf pair over the whole beam.</td><td>mm²</td></tr>
@@ -116,7 +119,7 @@ Summary worksheet in Excel</pre>
         <tr><td>Dynamic complexity score-Modulation Index (DCMI)</td><td>MCS multiplied by normalised, MU-weighted leaf movement.</td><td>Dimensionless</td></tr>
         <tr><td>Dynamic Aperture Entropy (ADE)</td><td>Normalised entropy of aperture changes multiplied by the MU-weighted mean normalised change.</td><td>Dimensionless</td></tr>
       </tbody></table>
-      <p><small>* When all edge constants are dimensionless.</small></p>
+      <p><small>* When all edge constants are dimensionless. MLCvelo is blank when no interval has usable dose-rate data.</small></p>
       <p>Mean dose-rate variation uses the mean available control-point dose rate as its reference and gantry travel in degrees as arc length. If dose rates are absent or all zero, the exported value is blank. PI and plan MLT are calculated across eligible MLC beams only. The calculation also returns mean AAV and LSV and intermediate dynamic entropy and dynamic aperture-change values, which are not exported.</p>
       <h3>Edge metric settings</h3>
       <pre>M = sum over segments of [Wi × (C1 × xi + C2 × yi) / Ai] / total MU

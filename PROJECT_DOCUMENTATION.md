@@ -109,6 +109,9 @@ Several metrics are based on the same foundation but highlight different charact
 | Mean Field Area (MFA) | MU-weighted mean segment area. | mm² | In this implementation it is calculated the same way as BA, so the two columns will have the same value. |
 | Mean Asymmetry Distance (MAD) | MU-weighted average distance of open leaf-pair centres from the central beam axis. | mm | Indicates how far the openings tend to sit from the centre. |
 | Modulation Complexity Score (MCS) | Sum across adjacent control-point intervals of the mean endpoint AAV multiplied by the mean endpoint LSV and the interval's share of total MU. AAV is each control point's aperture area divided by union aperture area; LSV is the product of left- and right-bank leaf-sequence variability calculated within each control point. | dimensionless | A shape-and-leaf-sequence score that accounts for the MU delivered between control points. Its interpretation should be calibrated locally. |
+| Closed Leaf Score (CLS) | MU-weighted fraction of all MLC leaf pairs with positive openings at each interval's starting control point, following the supplied equation. | dimensionless | The supplied equation counts open leaves despite the CLS name. |
+| Cross-Axis Score (CAS) | MU-weighted fraction of open leaf pairs with an opening greater than configurable `C_MLC`. The threshold used is included in the spreadsheet column heading. | dimensionless | Higher values indicate more open leaves exceed the configured opening threshold. |
+| MLC Leaf Velocity (MLCvelo) | MU-weighted mean absolute leaf speed across intervals, using interval MU divided by the starting control point's dose rate to estimate interval time. | mm/min | Blank when no positive MU interval has a usable positive dose rate. |
 | Edge Metric M | MU-weighted ratio of exposed aperture edge to aperture area, using configurable end and side weights. | 1/mm when the constants are dimensionless | Gives more influence to edges relative to open area. |
 | Edge Penalty P | Edge Metric M multiplied by the configurable scaling factor `C`. | 1/mm when `C` is dimensionless | A scaled version of M, useful when a chosen local convention requires it. |
 | Union of Aperture Area (UAA) | Area formed by the maximum observed opening of every leaf pair over the whole beam. | mm² | The overall combined footprint of all apertures in the arc. |
@@ -124,10 +127,13 @@ The calculation function also returns the per-beam and plan metrics above. It ad
 
 - `mean_AAV`: average aperture-area variability term.
 - `mean_LSV`: average leaf-sequence variability term.
+- `C_MLC_mm`: opening threshold used for CAS; defaults to 5 mm.
 - `DynamicEntropy`: the normalised entropy component used by ADE.
 - `DynamicApertureChange`: the MU-weighted aperture-change component used by ADE.
 
 MLT follows the supplied definition: for each segment, average absolute travel across both MLC banks, then average segment values within each beam; the plan MLT is the unweighted mean across eligible beams. PI uses the extracted eligible MLC beams. Mean dose-rate variation uses the mean available control-point dose rate as its reference and gantry travel in degrees as arc length. If dose rates are absent or all zero, the exported value is blank rather than a misleading zero. These definitions depend on the plan metadata and should be reviewed for the local clinical/research convention before comparing plans.
+
+MLCvelo uses dose rate at the interval's starting control point to estimate interval duration as interval MU divided by dose rate (MU/min). It then averages absolute velocities across both banks and all leaf pairs, and MU-weights interval means. It is reported in mm/min; plans without usable dose rates have a blank value. The CLS implementation follows the supplied equation's positive-opening count, although the metric name says “Closed Leaf Score.”
 
 ### Edge metric configuration
 

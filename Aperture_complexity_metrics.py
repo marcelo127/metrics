@@ -129,7 +129,9 @@ def extract_beam_data_from_dataset(rp, beam_names=None):
     return results
 
 
-def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
+def compute_metrics(
+    beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0, c_mlc=5.0
+):
     """Compute aperture metrics, including the edge metric from the supplied formula.
 
     ``edge_c1`` and ``edge_c2`` weight leaf ends and leaf sides. ``edge_scaling``
@@ -192,6 +194,23 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
 
         SAS2, SAS5, SAS20 = sas(2), sas(5), sas(20)
 
+        # Closed Leaf Score and Cross-Axis Score, MU-weighted over CP intervals.
+        # Implement the supplied equations literally: CLS counts positive gaps;
+        # CAS counts open gaps wider than the configurable C_MLC threshold.
+        cls_num = 0.0
+        cas_num = 0.0
+        for i in range(n_cp - 1):
+            left, right = mlc_positions[i]
+            gap = np.clip(right - left, 0, None)
+            open_leaves = gap > 0
+            open_count = int(np.count_nonzero(open_leaves))
+            cls_num += mu_per_cp[i] * (open_count / n_leaves if n_leaves else 0.0)
+            cas_num += mu_per_cp[i] * (
+                np.count_nonzero(gap > c_mlc) / open_count if open_count else 0.0
+            )
+        CLS = cls_num / mu_total if mu_total > 0 else np.nan
+        CAS = cas_num / mu_total if mu_total > 0 else np.nan
+
         # Mean Asymmetry Distance: MU-weighted mean |center of open leaf pairs| from CAX
         mad_num = mad_den = 0.0
         for i in range(n_cp - 1):
@@ -236,6 +255,8 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
         edge_metric_num = 0.0
         alpo_num = 0.0
         leaf_motion_num = 0.0
+        leaf_velocity_num = 0.0
+        leaf_velocity_mu = 0.0
         leaf_travel_segments = []
         beam_irregularity_num = 0.0
         dynamic_changes = []
@@ -265,6 +286,19 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
             leaf_motion = np.sum(np.abs(left_j - left_i) + np.abs(right_j - right_i))
             leaf_motion_num += mu_per_cp[i] * leaf_motion
             leaf_travel_segments.append(leaf_motion / (2.0 * n_leaves))
+            interval_rate = dose_rates[i]
+            if (
+                mu_per_cp[i] > 0
+                and interval_rate is not None
+                and np.isfinite(interval_rate)
+                and interval_rate > 0
+                and n_leaves > 0
+            ):
+                # DoseRateSet is MU/min; interval duration is therefore minutes.
+                interval_time_min = mu_per_cp[i] / interval_rate
+                mean_abs_leaf_velocity = leaf_motion / (2.0 * n_leaves * interval_time_min)
+                leaf_velocity_num += mu_per_cp[i] * mean_abs_leaf_velocity
+                leaf_velocity_mu += mu_per_cp[i]
             if reference_opening > 0:
                 dynamic_changes.append(np.mean(np.abs(gap_j - gap_i)) / reference_opening)
             else:
@@ -324,6 +358,9 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
         MeanLeafTravel = (
             float(np.mean(leaf_travel_segments)) if leaf_travel_segments else np.nan
         )
+        MLCvelo = (
+            leaf_velocity_num / leaf_velocity_mu if leaf_velocity_mu > 0 else np.nan
+        )
         BeamIrregularity = (
             beam_irregularity_num / mu_total if mu_total > 0 else np.nan
         )
@@ -372,11 +409,13 @@ def compute_metrics(beam_data, edge_c1=1.0, edge_c2=1.0, edge_scaling=1.0):
             MU=mu_total, n_cp=n_cp,
             BA_mm2=BA, BM=BM, MFA_mm2=MFA, MAD_mm=MAD,
             SAS_lt2mm=SAS2, SAS_lt5mm=SAS5, SAS_lt20mm=SAS20,
+            CLS=CLS, CAS=CAS, C_MLC_mm=c_mlc,
             mean_AAV=AAV_arr.mean(), mean_LSV=LSV_avg.mean(),
             MCS=MCS, union_area_mm2=union_area,
             EdgeMetric=EdgeMetric, EdgePenalty=EdgePenalty,
             AverageLP=AverageLP, DCMI=DCMI,
             MeanLeafTravel_mm=MeanLeafTravel,
+            MLCvelo_mm_per_min=MLCvelo,
             MeanDoseRateVariation=mdr,
             BeamIrregularity=BeamIrregularity,
             DynamicEntropy=dynamic_entropy,
