@@ -76,11 +76,18 @@ The program carries forward the most recently stated MLC positions when a contro
 
 A beam is included only when all of the following are true:
 
-- it has an `MLCX` or `MLCY` MLC limiting device;
+- it has an `MLCX` or `MLCY` MLC limiting device, or a supported stacked pair
+  (`MLCX1` + `MLCX2` or `MLCY1` + `MLCY2`);
 - it has more than two control points; and
 - its beam number has a planned `BeamMeterset` value in the first fraction group.
 
 These rules deliberately exclude simple setup or static fields. The direct Python extraction function can additionally be given a list of beam names to include; the web interface currently processes all eligible beams.
+
+For a stacked dual-layer MLC, the extractor partitions the transverse axis at
+the boundaries from both layers and calculates the effective geometric opening
+as their intersection on each shared strip. This represents the aperture
+blocked by either layer; it does not model leaf transmission, leaf-tip shape,
+or clinical dose. The two layers are not combined by averaging their openings.
 
 ### Not used by the current calculation
 
@@ -235,7 +242,7 @@ The browser workflow processes uploads in memory during the current app session.
 - Only the first fraction group is used to find planned beam MU.
 - MLC position data must be available at the first control point for a beam to be usable; later omitted positions are carried forward.
 - A beam with no MLC, two or fewer control points, or no matching planned MU is silently left out rather than reported as a separate excluded result.
-- The code chooses `MLCX` when both `MLCX` and `MLCY` appear; it does not combine two MLC devices.
+- The code uses a complete `MLCX1`/`MLCX2` or `MLCY1`/`MLCY2` pair as a stacked dual-layer MLC. For conventional plans containing both `MLCX` and `MLCY`, it uses `MLCX`.
 - No automatic validation against a treatment delivery log or independently calculated reference result is performed.
 - Numeric results can be `NaN` when an aperture has no usable area or a denominator is zero. Review such values before downstream analysis.
 - The source calculates small-aperture and intermediate values, but the current web export intentionally includes only the columns listed in the metrics table above.

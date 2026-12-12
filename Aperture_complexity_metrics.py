@@ -17,7 +17,9 @@ Metrics computed per VMAT beam (arc):
 
 Only the RT Plan (RP) file is required -- these are purely geometric/MU
 metrics derived from MLC leaf positions, jaw positions, and control-point
-meterset weights. RTSTRUCT/RTDOSE are not needed for these metrics.
+meterset weights. Stacked MLCX1/MLCX2 (or MLCY1/MLCY2) devices are represented
+by the intersection of their geometric openings. RTSTRUCT/RTDOSE are not
+needed for these metrics.
 """
 
 import pickle
@@ -35,7 +37,8 @@ def extract_beam_data(rp_path, beam_names=None):
     beam_names : list[str] or None
         If given, restrict extraction to beams with these BeamName values
         (e.g. ['CW', 'CCW'] for a 2-arc VMAT plan). If None, all beams that
-        have an MLCX device and more than 2 control points are used
+        have a supported MLC device configuration and more than 2 control
+        points are used
         (this filters out simple setup/static fields).
 
     Returns
@@ -62,9 +65,24 @@ def extract_beam_data_from_dataset(rp, beam_names=None):
     results = {}
 
     for beam in rp.BeamSequence:
-        device_types = [d.RTBeamLimitingDeviceType for d in beam.BeamLimitingDeviceSequence]
-        if "MLCX" not in device_types and "MLCY" not in device_types:
-            continue  # skip static setup fields with no MLC
+        devices = list(beam.BeamLimitingDeviceSequence)
+        device_types = [d.RTBeamLimitingDeviceType for d in devices]
+        dual_layer_type = next(
+            (
+                base
+                for base in ("MLCX", "MLCY")
+                if {f"{base}1", f"{base}2"}.issubset(device_types)
+            ),
+            None,
+        )
+        if dual_layer_type is not None:
+            mlc_types = [f"{dual_layer_type}1", f"{dual_layer_type}2"]
+        elif "MLCX" in device_types:
+            mlc_types = ["MLCX"]
+        elif "MLCY" in device_types:
+            mlc_types = ["MLCY"]
+        else:
+            continue  # skip beams with no supported MLC device
         if beam_names is not None and beam.BeamName not in beam_names:
             continue
         if len(beam.ControlPointSequence) <= 2:
@@ -75,19 +93,54 @@ def extract_beam_data_from_dataset(rp, beam_names=None):
             continue
         mu_total = beam_mu[bn]
 
-        mlc_type = "MLCX" if "MLCX" in device_types else "MLCY"
+        mlc_devices = {
+            d.RTBeamLimitingDeviceType: d
+            for d in devices
+            if d.RTBeamLimitingDeviceType in mlc_types
+        }
+        layer_boundaries = {
+            mlc_type: np.asarray(
+                [float(x) for x in mlc_devices[mlc_type].LeafPositionBoundaries],
+                dtype=float,
+            )
+            for mlc_type in mlc_types
+        }
+        for mlc_type, boundaries in layer_boundaries.items():
+            if len(boundaries) < 2 or np.any(np.diff(boundaries) <= 0):
+                raise ValueError(
+                    f"Beam {beam.BeamName} has invalid leaf boundaries for {mlc_type}."
+                )
 
-        leaf_boundaries = None
-        for d in beam.BeamLimitingDeviceSequence:
-            if d.RTBeamLimitingDeviceType == mlc_type:
-                leaf_boundaries = [float(x) for x in d.LeafPositionBoundaries]
+        if len(mlc_types) == 1:
+            leaf_boundaries = layer_boundaries[mlc_types[0]]
+        else:
+            # The two stacked Halcyon layers act in series. Partition the
+            # transverse axis at every layer boundary, then represent the
+            # transmitted geometric opening as the intersection of both
+            # layers on each common strip.
+            common_min = max(boundaries[0] for boundaries in layer_boundaries.values())
+            common_max = min(boundaries[-1] for boundaries in layer_boundaries.values())
+            if common_min >= common_max:
+                raise ValueError(
+                    f"Beam {beam.BeamName} has non-overlapping MLC layer boundaries."
+                )
+            inner_edges = [
+                edge
+                for boundaries in layer_boundaries.values()
+                for edge in boundaries
+                if common_min < edge < common_max
+            ]
+            leaf_boundaries = np.unique(
+                np.asarray([common_min, *inner_edges, common_max], dtype=float)
+            )
+
         leaf_widths = np.diff(leaf_boundaries)
         n_leaves = len(leaf_widths)
 
         cps = beam.ControlPointSequence
         cum_weight, mlc_positions, gantry_angles, dose_rates = [], [], [], []
 
-        last_mlc = None
+        last_layer_positions = {mlc_type: None for mlc_type in mlc_types}
         last_dose_rate = getattr(beam, "DoseRateSet", None)
         for cp in cps:
             cum_weight.append(float(cp.CumulativeMetersetWeight))
@@ -101,14 +154,37 @@ def extract_beam_data_from_dataset(rp, beam_names=None):
                 float(last_dose_rate) if last_dose_rate is not None else None
             )
 
-            mlc = last_mlc
+            layer_positions = dict(last_layer_positions)
             if "BeamLimitingDevicePositionSequence" in cp:
                 for d in cp.BeamLimitingDevicePositionSequence:
-                    if d.RTBeamLimitingDeviceType == mlc_type:
-                        pos = [float(x) for x in d.LeafJawPositions]
-                        mlc = (np.array(pos[:n_leaves]), np.array(pos[n_leaves:]))
+                    mlc_type = d.RTBeamLimitingDeviceType
+                    if mlc_type in mlc_types:
+                        n_layer_leaves = len(layer_boundaries[mlc_type]) - 1
+                        pos = np.asarray([float(x) for x in d.LeafJawPositions])
+                        if len(pos) != 2 * n_layer_leaves:
+                            raise ValueError(
+                                f"Beam {beam.BeamName} has {len(pos)} positions for "
+                                f"{mlc_type}; expected {2 * n_layer_leaves}."
+                            )
+                        layer_positions[mlc_type] = (
+                            pos[:n_layer_leaves],
+                            pos[n_layer_leaves:],
+                        )
+
+            if any(layer_positions[mlc_type] is None for mlc_type in mlc_types):
+                # An MLC position must be present at the first control point;
+                # later omitted positions are carried forward per layer.
+                raise ValueError(
+                    f"Beam {beam.BeamName} is missing initial MLC positions."
+                )
+            elif len(mlc_types) == 1:
+                mlc = layer_positions[mlc_types[0]]
+            else:
+                mlc = _combine_mlc_layer_positions(
+                    layer_boundaries, layer_positions, leaf_boundaries
+                )
             mlc_positions.append(mlc)
-            last_mlc = mlc
+            last_layer_positions = layer_positions
 
         cum_weight = np.array(cum_weight)
         mu_per_cp = np.diff(cum_weight) * mu_total  # MU delivered in each segment
@@ -127,6 +203,23 @@ def extract_beam_data_from_dataset(rp, beam_names=None):
         )
 
     return results
+
+
+def _combine_mlc_layer_positions(layer_boundaries, layer_positions, common_boundaries):
+    """Return the intersection of stacked MLC layers on common leaf strips."""
+    strip_centers = (common_boundaries[:-1] + common_boundaries[1:]) / 2.0
+    combined_left = np.full(len(strip_centers), -np.inf, dtype=float)
+    combined_right = np.full(len(strip_centers), np.inf, dtype=float)
+
+    for mlc_type, boundaries in layer_boundaries.items():
+        leaf_indices = np.searchsorted(boundaries, strip_centers, side="right") - 1
+        if np.any(leaf_indices < 0) or np.any(leaf_indices >= len(boundaries) - 1):
+            raise ValueError(f"Common MLC strips fall outside {mlc_type} boundaries.")
+        left, right = layer_positions[mlc_type]
+        combined_left = np.maximum(combined_left, left[leaf_indices])
+        combined_right = np.minimum(combined_right, right[leaf_indices])
+
+    return combined_left, combined_right
 
 
 def compute_metrics(

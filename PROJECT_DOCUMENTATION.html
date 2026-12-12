@@ -82,7 +82,8 @@ Aperture_complexity_metrics.py  Extract beam data and calculate metrics
 Summary worksheet in Excel</pre>
       <h3>Information included and excluded</h3>
       <p>For each eligible beam, the software uses the planned beam MU from the first fraction group, MLC leaf-pair boundaries, MLC positions at every control point, and cumulative meterset weights. When a control point does not repeat an unchanged MLC position, the most recently stated position is carried forward.</p>
-      <p>A beam is included only if it has an <code>MLCX</code> or <code>MLCY</code> device, more than two control points, and a matching planned <code>BeamMeterset</code> in the first fraction group. The web interface includes all eligible beams; direct Python use can filter on selected beam names.</p>
+      <p>A beam is included only if it has an <code>MLCX</code> or <code>MLCY</code> device, or a supported stacked pair (<code>MLCX1</code> + <code>MLCX2</code> or <code>MLCY1</code> + <code>MLCY2</code>), more than two control points, and a matching planned <code>BeamMeterset</code> in the first fraction group. The web interface includes all eligible beams; direct Python use can filter on selected beam names.</p>
+      <p>For a stacked dual-layer MLC, the extractor partitions the transverse axis at both layers’ boundaries and calculates the effective geometric opening as their intersection on each shared strip. This does not model leaf transmission, leaf-tip shape, or clinical dose.</p>
       <p>The current calculation does <strong>not</strong> use RT Structure Set, dose, imaging, patient anatomy, delivery logs, or jaw positions. It collects gantry angle but does not use it in a formula. It does not estimate clinical dose or outcome.</p>
     </section>
 
@@ -171,7 +172,7 @@ metrics_by_beam = compute_metrics(beam_data)</pre>
         <li>Only the first fraction group is used for planned beam MU.</li>
         <li>The first control point must provide usable MLC positions; later omitted positions are carried forward.</li>
         <li>Beams without MLC, with two or fewer control points, or without matching planned MU are left out without a separate exclusion report.</li>
-        <li>If both MLCX and MLCY exist, the code chooses MLCX; it does not combine them.</li>
+        <li>A complete <code>MLCX1</code>/<code>MLCX2</code> or <code>MLCY1</code>/<code>MLCY2</code> pair is treated as a stacked dual-layer MLC. For conventional plans containing both MLCX and MLCY, the code chooses MLCX.</li>
         <li>No automated comparison with delivery logs or independent reference calculation is performed.</li>
         <li>Zero-area cases can yield <code>NaN</code>; review them before later analysis.</li>
         <li>The app is intended for relatively small batches. Larger uploads or high concurrent use may require different deployment and storage design.</li>
